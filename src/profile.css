@@ -322,6 +322,16 @@
   height: 110px;
   object-fit: cover;
 }
+.ingredient-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #f7dedb;
+  color: var(--profile-pink);
+  font-size: 44px;
+  line-height: 1;
+}
 .ingredient-card h3 {
   min-height: 26px;
   margin: 0;
@@ -892,3 +902,9 @@
   .recipe-form-row { grid-template-columns: 1fr 1fr; }
   .recipe-detail-inner { padding: 18px; }
 }
+
+.recipe-ingredient-row { display:grid; grid-template-columns: minmax(100px,2fr) minmax(65px,1fr) minmax(75px,1fr) auto; gap:6px; margin:8px 0; align-items:center; }
+.recipe-ingredient-row input,.recipe-ingredient-row select,#recipe-tag-input { width:100%; min-width:0; padding:8px; border:1px solid var(--profile-line); border-radius:8px; background:var(--profile-white); }
+.recovery-section { padding:16px 24px; }
+.profile-dialog { max-height:90vh; overflow:auto; }
+@media(max-width:480px){.recipe-ingredient-row {grid-template-columns:1fr 1fr;}}

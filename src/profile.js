@@ -1,393 +1,96 @@
-const assets = "/assets";
+import { $, api, allRecipes, session, account, esc, number, id, image, announce, catalogIngredient, clearSession, stored, store } from './api.js';
 
-let ingredients = [
-  { id: 1, category: "Básicos", name: "Pasta", amount: "500 g", image: `${assets}/profile-b3c1b.png` },
-  { id: 2, category: "Frescos", name: "Tomate", amount: "600 g", image: `${assets}/profile-822e9.png` },
-  { id: 3, category: "Frescos", name: "Ajo", amount: "1 cabeza", image: `${assets}/profile-aa8ce.png` },
-  { id: 4, category: "Básicos", name: "Aceite de oliva", amount: "250 ml", image: `${assets}/profile-ce856.png` },
-  { id: 5, category: "Básicos", name: "Sal", amount: "200 g", image: `${assets}/profile-d362b.png` },
-  { id: 6, category: "Lácteos", name: "Parmesano", amount: "80 g", image: `${assets}/profile-f37c1.png` },
-  { id: 7, category: "Frescos", name: "Huevos", amount: "6 unidades", image: `${assets}/profile-a654d.png` },
-  { id: 8, category: "Lácteos", name: "Leche", amount: "1 l", image: `${assets}/profile-a74f8.png` },
-];
+let user, pantry = [], recipes = [], tags = [], category = 'Todos', editingId = null;
 
-const grid = document.querySelector("#ingredient-grid");
-const toast = document.querySelector("#profile-toast");
-const filters = Array.from(document.querySelectorAll("#inventory-filters button"));
-const sort = document.querySelector("#inventory-sort");
-let activeCategory = "Todos";
 
-function announce(message) {
-  toast.textContent = message;
-  toast.classList.add("show");
-  window.setTimeout(() => toast.classList.remove("show"), 2200);
+const grid = $('#ingredient-grid'), recipeGrid = $('#my-recipes-grid'), dialog = $('#recipe-dialog');
+const notify = message => { announce('#profile-toast', message); if ($('#profile-dialog').open) $('#profile-feedback').textContent=message; if ($('#recipe-dialog').open) $('#recipe-feedback').textContent=message; }; 
+const units = ['g','kg','ml','l','unidades','cabeza','dientes','cucharada','cucharadita','taza','hojas','pizca'];
+const pictures = {pasta:'profile-b3c1b.png', tomate:'profile-822e9.png', ajo:'profile-aa8ce.png', 'aceite de oliva':'profile-ce856.png', sal:'profile-d362b.png', parmesano:'profile-f37c1.png', huevo:'profile-a654d.png', huevos:'profile-a654d.png', leche:'profile-a74f8.png'};
+
+function renderProfile() {
+  $('#profile-name').textContent=user.nombre; $('#profile-bio').textContent=user.correo; $('#profile-initial').textContent=user.nombre[0].toUpperCase();
+  account(user,pantry.filter(i=>i.cantidad>0).length);
 }
 
-function updateCounts() {
-  ["Todos", "Frescos", "Básicos", "Lácteos"].forEach((category) => {
-    const button = filters.find((item) => item.dataset.category === category);
-    const count =
-      category === "Todos"
-        ? ingredients.length
-        : ingredients.filter((item) => item.category === category).length;
-    button.querySelector("b").textContent = count;
-  });
-  document.querySelectorAll(".pantry-total").forEach((total) => {
-    total.textContent = ingredients.length;
-  });
+function renderPantry() {
+  let visible=pantry.filter(i=>category==='Todos'||i.categoria===category);
+  if($('#inventory-sort').value==='name') visible.sort((a,b)=>a.id_ingrediente.nombre_ingrediente.localeCompare(b.id_ingrediente.nombre_ingrediente));
+  else visible.sort((a,b)=>a.categoria.localeCompare(b.categoria));
+  grid.innerHTML=visible.map(i=>{const name=i.id_ingrediente.nombre_ingrediente;return `<article class="ingredient-card" data-id="${i._id}"><header><small>${esc(i.categoria)}</small><button class="delete-ingredient" type="button" aria-label="Eliminar ingrediente"><img src="/assets/profile-ab365.svg" alt="" width="15"/></button></header>${pictures[name.toLowerCase()]?`<img class="ingredient-photo" src="/assets/${pictures[name.toLowerCase()]}" alt="">`:'<div class="ingredient-photo ingredient-placeholder" aria-hidden="true">♥</div>'}<h3>${esc(name)}</h3><button class="edit-amount" type="button" aria-label="Editar cantidad"><span>${number(i.cantidad)} ${esc(i.unidad)}</span><img src="/assets/profile-166ef.svg" alt="" width="14"/></button></article>`;}).join('') || '<p class="inventory-empty">No hay ingredientes en esta categoría.</p>';
+  for(const button of document.querySelectorAll('#inventory-filters button')) {button.classList.toggle('active',button.dataset.category===category);button.querySelector('b').textContent=pantry.filter(i=>button.dataset.category==='Todos'||i.categoria===button.dataset.category).length;}
+  $('.pantry-total').textContent=pantry.length; renderProfile();
 }
 
-function renderIngredients() {
-  let visible =
-    activeCategory === "Todos"
-      ? [...ingredients]
-      : ingredients.filter((item) => item.category === activeCategory);
-      
-  // Ordenamiento básico escolar en lugar de localeCompare avanzado
-  if (sort.value === "name") {
-    visible.sort((a, b) => {
-      if (a.name > b.name) return 1;
-      if (a.name < b.name) return -1;
-      return 0;
-    });
-  }
 
-  grid.innerHTML = visible
-    .map(
-      (item) => `
-        <article class="ingredient-card" data-id="${item.id}">
-          <header>
-            <small>${item.category.toUpperCase()}</small>
-            <button class="delete-ingredient" type="button" aria-label="Eliminar ${item.name}">
-              <img src="${assets}/profile-ab365.svg" alt="" width="15" height="15" />
-            </button>
-          </header>
-          <img class="ingredient-photo" src="${item.image}" alt="${item.name}" />
-          <h3>${item.name}</h3>
-          <button class="edit-amount" type="button" aria-label="Editar cantidad de ${item.name}">
-            <span>${item.amount}</span>
-            <img src="${assets}/profile-166ef.svg" alt="" width="14" height="14" />
-          </button>
-        </article>`,
-    )
-    .join("");
 
-  if (!visible.length)
-    grid.innerHTML = '<p class="inventory-empty">No hay ingredientes en esta categoría.</p>';
-  updateCounts();
+async function loadCatalog() { const list=await api('/ingredients'); $('#ingredient-options').innerHTML=list.map(i=>`<option value="${esc(i.nombre_ingrediente)}"></option>`).join(''); }
+$('#ingredient-form').onsubmit=async e=>{e.preventDefault();try{const ingredient=await catalogIngredient($('#ingredient-name').value);pantry=await api('/users/pantry','POST',{id_ingrediente:ingredient._id,cantidad:Number($('#ingredient-amount').value),unidad:$('#ingredient-unit').value,categoria:$('#ingredient-category').value});e.target.reset();category='Todos';renderPantry();await loadCatalog();notify('Ingrediente guardado en tu alacena.');}catch(err){notify(err.message);}};
+$('#inventory-filters').onclick=e=>{const button=e.target.closest('button');if(button){category=button.dataset.category;renderPantry();}};
+$('#inventory-sort').onchange=renderPantry;
+grid.onclick=async e=>{const card=e.target.closest('[data-id]');if(!card)return;const item=pantry.find(i=>i._id===card.dataset.id);try{if(e.target.closest('.delete-ingredient')){if(!confirm('¿Quitar este ingrediente?'))return;pantry=await api('/users/pantry/'+item._id,'DELETE');}else if(e.target.closest('.edit-amount')){const value=prompt('Nueva cantidad en '+item.unidad,number(item.cantidad));if(value===null)return;if(value.trim()===''||!Number.isFinite(Number(value))||Number(value)<0)throw new Error('Cantidad inválida.');pantry=await api('/users/pantry/'+item._id,'PUT',{cantidad:Number(value)});}else return;renderPantry();notify('Alacena actualizada.');}catch(err){notify(err.message);}};
+$('#edit-profile').onclick=()=>{$('#profile-name-input').value=user.nombre;$('#profile-email-input').value=user.correo;$('#profile-feedback').textContent='';$('#profile-dialog').showModal();};
+$('#cancel-profile').onclick=()=>{$('#profile-dialog').close();$('#password-form').reset();$('#recovery-result').textContent='';};
+$('#profile-form').onsubmit=async e=>{e.preventDefault();try{const data=await api('/users/profile','PUT',{nombre:$('#profile-name-input').value,correo:$('#profile-email-input').value});user=data.user;renderProfile();notify('Perfil actualizado.');}catch(err){notify(err.message);}};
+$('#password-form').onsubmit=async e=>{e.preventDefault();try{await api('/users/password','PUT',{password_actual:$('#current-password').value,password_nueva:$('#new-password').value});e.target.reset();notify('Contraseña actualizada.');}catch(err){notify(err.message);}};
+$('#recovery-code').onclick=async()=>{try{const result=await api('/users/recovery-code','POST');$('#recovery-result').textContent=result.codigo;}catch(err){notify(err.message);}};
+$('#logout').onclick=async()=>{try{await api('/users/logout','POST');}catch(err){if(err.status!==401){notify(err.message);return;}}clearSession();location.href='/index.html';};
+
+
+
+function renderRecipes() {
+  const query=$('#recipe-search-profile').value.toLowerCase().trim();const visible=recipes.filter(r=>`${r.nombre_receta} ${r.descripcion}`.toLowerCase().includes(query));
+  $('#my-recipes-count').textContent=`${visible.length} recetas`;
+  recipeGrid.innerHTML=visible.map(r=>`<article class="personal-recipe-card"><div class="personal-recipe-art"><img src="${esc(image(r))}" alt="" width="90" height="90" style="object-fit:cover;border-radius:12px"></div><div class="personal-recipe-copy"><span class="personal-recipe-tag">${esc(r.etiquetas.map(t=>t.nombre_etiqueta).join(' · ')||'RECETA PERSONAL')}</span><h3>${esc(r.nombre_receta)}</h3><p>${esc(r.descripcion)}</p><div class="personal-recipe-meta"><span>${r.tiempo_preparacion} min</span><span>${r.porciones_base} porciones</span></div><div class="personal-recipe-actions"><a class="recipe-view-button" href="/receta.html?id=${r._id}">Ver receta</a><button class="recipe-edit-button" data-action="edit" data-id="${r._id}">Editar</button><button class="recipe-delete-button" data-action="delete" data-id="${r._id}" aria-label="Eliminar receta">×</button></div></div></article>`).join('')||'<p class="recipes-empty">No hay recetas. Crea una nueva o cambia tu búsqueda.</p>';
+}
+async function loadRecipes(){recipes=await allRecipes('/my-recipes');renderRecipes();}
+
+
+
+
+function renderTags(){
+  $('#tags-grid').innerHTML=tags.map(t=>`<article class="ingredient-card"><h3>#${esc(t.nombre_etiqueta)}</h3><button class="secondary-button" data-tag="${t._id}" data-action="rename">Editar</button><button class="secondary-button" data-tag="${t._id}" data-action="delete">Eliminar</button></article>`).join('')||'<p>No tienes etiquetas.</p>';
+  $('#recipe-tag-input').innerHTML=tags.map(t=>`<option value="${t._id}">${esc(t.nombre_etiqueta)}</option>`).join('');
 }
 
-filters.forEach((button) => {
-  button.addEventListener("click", () => {
-    activeCategory = button.dataset.category;
-    filters.forEach((item) => item.classList.toggle("active", item === button));
-    renderIngredients();
-  });
-});
-
-sort.addEventListener("change", renderIngredients);
-
-grid.addEventListener("click", (event) => {
-  const card = event.target.closest(".ingredient-card");
-  if (!card) return;
-  const ingredient = ingredients.find((item) => item.id === Number(card.dataset.id));
-
-  if (event.target.closest(".delete-ingredient")) {
-    ingredients = ingredients.filter((item) => item.id !== ingredient.id);
-    renderIngredients();
-    announce(`${ingredient.name} se quitó de tu alacena`);
-  }
-
-  if (event.target.closest(".edit-amount")) {
-    const value = window.prompt(`Nueva cantidad para ${ingredient.name}:`, ingredient.amount);
-    if (value && value.trim() !== "") {
-      ingredient.amount = value.trim();
-      renderIngredients();
-      announce(`Cantidad de ${ingredient.name} actualizada`);
-    }
-  }
-});
-
-document.querySelector("#ingredient-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const name = document.querySelector("#ingredient-name").value.trim();
-  const amount = document.querySelector("#ingredient-amount").value.trim();
-  const unit = document.querySelector("#ingredient-unit").value;
-  const category = document.querySelector("#ingredient-category").value;
-  if (!name || !amount || !category) return;
-
-  const existing = ingredients.find((item) => item.name.toLowerCase() === name.toLowerCase());
-  if (existing) {
-    existing.amount = `${amount} ${unit}`;
-    announce(`${existing.name} se actualizó en tu alacena`);
-  } else {
-    ingredients.push({
-      id: Date.now(),
-      category,
-      name,
-      amount: `${amount} ${unit}`,
-      image: `${assets}/profile-b3c1b.png`,
-    });
-    announce(`${name} se añadió a tu alacena`);
-  }
-  event.target.reset();
-  activeCategory = "Todos";
-  filters.forEach((item) => item.classList.toggle("active", item.dataset.category === "Todos"));
-  renderIngredients();
-});
-
-const dialog = document.querySelector("#profile-dialog");
-const profileForm = document.querySelector("#profile-form");
-document.querySelector("#edit-profile").addEventListener("click", () => dialog.showModal());
-profileForm.addEventListener("submit", (event) => {
-  if (event.submitter && event.submitter.value === "cancel") return;
-  event.preventDefault();
-  const name = document.querySelector("#profile-name-input").value.trim();
-  const bio = document.querySelector("#profile-bio-input").value.trim();
-  if (!name) return;
-  document.querySelector("#profile-name").textContent = name;
-  document.querySelector("#profile-initial").textContent = name.charAt(0).toUpperCase();
-  document.querySelector("#profile-bio").textContent = bio;
-  dialog.close();
-  announce("Tu perfil se actualizó");
-});
-
-renderIngredients();
 
 
-// =====================================================
-// RECETARIO PERSONAL: versión simplificada escolar
-// =====================================================
-const recipeStorageKey = "bocadito-profile-recipes-v1";
-const recipeGrid = document.querySelector("#my-recipes-grid");
-const recipeDialog = document.querySelector("#recipe-dialog");
-const recipeForm = document.querySelector("#recipe-form");
-const recipeDetail = document.querySelector("#recipe-detail-panel");
-const recipeSearch = document.querySelector("#recipe-search-profile");
-let editingRecipeId = null;
+async function loadTags(){tags=await api('/tags');renderTags();}
+$('#tag-form').onsubmit=async e=>{e.preventDefault();try{await api('/tags','POST',{nombre_etiqueta:$('#tag-name-input').value.trim()});e.target.reset();await loadTags();notify('Etiqueta creada.');}catch(err){notify(err.message);}};
+$('#tags-grid').onclick=async e=>{const b=e.target.closest('[data-tag]');if(!b)return;try{if(b.dataset.action==='delete'){if(!confirm('¿Eliminar etiqueta? Se quitará de tus recetas.'))return;await api('/tags/'+b.dataset.tag,'DELETE');}else{const value=prompt('Nuevo nombre',tags.find(t=>t._id===b.dataset.tag).nombre_etiqueta);if(value===null)return;await api('/tags/'+b.dataset.tag,'PUT',{nombre_etiqueta:value});}await loadTags();await loadRecipes();notify('Etiquetas actualizadas.');}catch(err){notify(err.message);}};
 
-function loadPersonalRecipes() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(recipeStorageKey));
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
-}
-let personalRecipes = loadPersonalRecipes();
 
-function savePersonalRecipes() {
-  localStorage.setItem(recipeStorageKey, JSON.stringify(personalRecipes));
+
+function addIngredientRow(item){
+  const row=document.createElement('div');row.className='recipe-ingredient-row';const unit=item?.unidad||'g';const choices=[...new Set([...units,unit])];
+  row.innerHTML=`<input class="row-name" list="ingredient-options" aria-label="Ingrediente" placeholder="Ingrediente" maxlength="60" required value="${esc(item?.id_ingrediente?.nombre_ingrediente||'')}"><input class="row-amount" type="number" min="0.000001" step="any" required aria-label="Cantidad" placeholder="Cantidad" value="${esc(item?.cantidad||'')}"><select class="row-unit" aria-label="Unidad">${choices.map(u=>`<option value="${esc(u)}" ${u===unit?'selected':''}>${esc(u)}</option>`).join('')}</select><button type="button" class="secondary-button" aria-label="Quitar ingrediente">×</button>`;
+  row.querySelector('button').onclick=()=>row.remove();$('#recipe-ingredients-input').append(row);
 }
 
-function renderPersonalRecipes() {
-  const query = recipeSearch.value.trim().toLowerCase();
-  const visible = personalRecipes.filter((recipe) => {
-    const text = `${recipe.title} ${recipe.description} ${recipe.ingredients.join(" ")}`;
-    return text.toLowerCase().includes(query);
-  });
-  
-  document.querySelector("#my-recipes-count").textContent =
-    `${visible.length} ${visible.length === 1 ? "receta" : "recetas"}`;
 
-  if (!visible.length) {
-    recipeGrid.innerHTML = personalRecipes.length
-      ? '<p class="recipes-empty">No encontramos recetas con esa búsqueda. Prueba con otra palabra. 🌷</p>'
-      : '<div class="recipes-empty"><span>🍓</span><h3>Tu recetario empieza aquí</h3><p>Aún no has guardado recetas. Crea la primera y aparecerá en este espacio.</p><button class="add-ingredient" type="button" data-action="create">＋ Crear mi primera receta</button></div>';
-    return;
-  }
 
-  recipeGrid.innerHTML = visible.map((recipe) => `
-    <article class="personal-recipe-card">
-      <div class="personal-recipe-art" aria-hidden="true">🍓</div>
-      <div class="personal-recipe-copy">
-        <span class="personal-recipe-tag">RECETA PERSONAL</span>
-        <h3>${recipe.title}</h3>
-        <p>${recipe.description}</p>
-        <div class="personal-recipe-meta"><span>◷ ${recipe.time} min</span><span>♧ ${recipe.servings} porciones</span><span>🥕 ${recipe.ingredients.length} ingredientes</span></div>
-        <div class="personal-recipe-actions">
-          <button type="button" class="recipe-view-button" data-action="view" data-id="${recipe.id}">Ver receta</button>
-          <button type="button" class="recipe-edit-button" data-action="edit" data-id="${recipe.id}">Editar</button>
-          <button type="button" class="recipe-delete-button" data-action="delete" data-id="${recipe.id}">×</button>
-        </div>
-      </div>
-    </article>`).join("");
+function openRecipe(recipe){
+  $('#recipe-form').reset();$('#recipe-feedback').textContent='';$('#recipe-ingredients-input').innerHTML='';editingId=recipe?recipe._id:null;$('#recipe-dialog-title').textContent=recipe?'Editar receta':'Crear receta';
+  if(recipe){$('#recipe-title-input').value=recipe.nombre_receta;$('#recipe-time-input').value=recipe.tiempo_preparacion;$('#recipe-servings-input').value=recipe.porciones_base;$('#recipe-description-input').value=recipe.descripcion;$('#recipe-image-input').value=recipe.imagen_url||'';$('#recipe-steps-input').value=recipe.instrucciones;for(const item of recipe.ingredientes)addIngredientRow(item);for(const o of $('#recipe-tag-input').options)o.selected=recipe.etiquetas.some(t=>id(t)===o.value);}else addIngredientRow();dialog.showModal();
 }
 
-function resetRecipeForm() {
-  recipeForm.reset();
-  editingRecipeId = null;
-  document.querySelector("#recipe-dialog-title").textContent = "Crear receta";
-}
 
-function openRecipeForm(recipe = null) {
-  resetRecipeForm();
-  if (recipe) {
-    editingRecipeId = recipe.id;
-    document.querySelector("#recipe-dialog-title").textContent = "Editar receta";
-    document.querySelector("#recipe-title-input").value = recipe.title;
-    document.querySelector("#recipe-time-input").value = recipe.time;
-    document.querySelector("#recipe-servings-input").value = recipe.servings;
-    document.querySelector("#recipe-description-input").value = recipe.description;
-    document.querySelector("#recipe-ingredients-input").value = recipe.ingredients.join("\n");
-    document.querySelector("#recipe-steps-input").value = recipe.steps;
-  }
-  recipeDialog.showModal();
-}
+$('#create-recipe-button').onclick=()=>openRecipe();$('#add-recipe-ingredient').onclick=()=>addIngredientRow();$('#cancel-recipe-dialog').onclick=$('#close-recipe-dialog').onclick=()=>dialog.close();$('#recipe-search-profile').oninput=renderRecipes;
+recipeGrid.onclick=async e=>{const b=e.target.closest('[data-action]');if(!b)return;const recipe=recipes.find(r=>r._id===b.dataset.id);if(b.dataset.action==='edit'){openRecipe(recipe);return;}if(confirm('¿Eliminar esta receta?'))try{await api('/recipes/'+recipe._id,'DELETE');await loadRecipes();notify('Receta eliminada.');}catch(err){notify(err.message);}};
+$('#recipe-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{
+ 
+  const rows=document.querySelectorAll('.recipe-ingredient-row');if(!rows.length)throw new Error('Agrega al menos un ingrediente.');const ingredientes=[];
+  for(const row of rows){const name=row.querySelector('.row-name').value.trim();if(!name)throw new Error('El nombre del ingrediente es obligatorio.');const item=await catalogIngredient(name);ingredientes.push({id_ingrediente:item._id,cantidad:Number(row.querySelector('.row-amount').value),unidad:row.querySelector('.row-unit').value});}
+ 
+  const etiquetas=Array.from($('#recipe-tag-input').selectedOptions).map(o=>o.value);const newTag=$('#new-tag-input').value.trim();if(newTag){let tag=tags.find(t=>t.nombre_etiqueta.toLowerCase()===newTag.toLowerCase());if(!tag)tag=await api('/tags','POST',{nombre_etiqueta:newTag});if(!etiquetas.includes(tag._id))etiquetas.push(tag._id);}
+ 
+  const body={nombre_receta:$('#recipe-title-input').value.trim(),descripcion:$('#recipe-description-input').value.trim(),instrucciones:$('#recipe-steps-input').value.trim(),tiempo:Number($('#recipe-time-input').value),porciones:Number($('#recipe-servings-input').value),ingredientes,etiquetas,imagen_url:$('#recipe-image-input').value.trim()};
+ 
+  await api(editingId?'/recipes/'+editingId:'/recipes',editingId?'PUT':'POST',body);dialog.close();await loadRecipes();await loadTags();await loadCatalog();notify('Receta guardada.');
+}catch(err){notify(err.message);}finally{button.disabled=false;}};
+function renderShopping(){const list=stored(user,'shopping');$('#shopping-list-profile').innerHTML=list.map(i=>`<li>${esc(i.nombre)} · ${number(i.cantidad)} ${esc(i.unidad)}</li>`).join('')||'<li>Sin ingredientes pendientes.</li>';}
+$('#clear-shopping').onclick=()=>{store(user,'shopping',[]);renderShopping();};
+async function init(){user=await session(true);if(!user)return;pantry=await api('/users/pantry');renderPantry();renderShopping();await loadCatalog();await loadTags();await loadRecipes();$('main').hidden=false;if(new URLSearchParams(location.search).has('crear'))openRecipe();}
+init().catch(err=>notify(err.message));
 
-function showRecipeDetail(id) {
-  const recipe = personalRecipes.find((item) => item.id === id);
-  if (!recipe) return;
-  recipeDetail.hidden = false;
-  recipeDetail.innerHTML = `
-    <button class="recipe-back-button" type="button" data-action="back">← Volver a mis recetas</button>
-    <div class="recipe-detail-inner">
-      <span class="personal-recipe-tag">TU RECETA</span>
-      <h3>${recipe.title}</h3>
-      <p class="recipe-detail-description">${recipe.description}</p>
-      <div class="personal-recipe-meta"><span>◷ ${recipe.time} min</span><span>♧ ${recipe.servings} porciones</span></div>
-      <div class="recipe-detail-columns">
-        <section><h4>🥕 Ingredientes</h4><ul>${recipe.ingredients.map((item) => `<li>${item}</li>`).join("")}</ul></section>
-        <section><h4>👩‍🍳 Preparación</h4><div class="recipe-detail-steps">${recipe.steps.replace(/\n/g, "<br>")}</div></section>
-      </div>
-      <button class="recipe-edit-button" type="button" data-action="edit" data-id="${recipe.id}">Editar receta</button>
-    </div>`;
-  recipeDetail.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-document.querySelector("#create-recipe-button").addEventListener("click", () => openRecipeForm());
-recipeSearch.addEventListener("input", renderPersonalRecipes);
-
-recipeGrid.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-action]");
-  if (!button) return;
-  const action = button.dataset.action;
-  const id = Number(button.dataset.id);
-  
-  if (action === "create") openRecipeForm();
-  if (action === "view") showRecipeDetail(id);
-  if (action === "edit") {
-    const recipe = personalRecipes.find((item) => item.id === id);
-    if (recipe) openRecipeForm(recipe);
-  }
-  if (action === "delete") {
-    const recipe = personalRecipes.find((item) => item.id === id);
-    if (recipe && window.confirm(`¿Quieres eliminar "${recipe.title}" de tu recetario?`)) {
-      personalRecipes = personalRecipes.filter((item) => item.id !== id);
-      savePersonalRecipes();
-      recipeDetail.hidden = true;
-      renderPersonalRecipes();
-      announce("La receta se eliminó de tu recetario");
-    }
-  }
-});
-
-recipeDetail.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-action]");
-  if (!button) return;
-  if (button.dataset.action === "back") {
-    recipeDetail.hidden = true;
-    document.querySelector("#mis-recetas").scrollIntoView({ behavior: "smooth" });
-  }
-  if (button.dataset.action === "edit") {
-    const recipe = personalRecipes.find((item) => item.id === Number(button.dataset.id));
-    if (recipe) openRecipeForm(recipe);
-  }
-});
-
-recipeForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const ingredientsList = document.querySelector("#recipe-ingredients-input").value
-    .split("\n").map((item) => item.trim()).filter(Boolean);
-    
-  if (!ingredientsList.length) {
-    announce("Añade al menos un ingrediente a tu receta");
-    return;
-  }
-  
-  const wasEditing = editingRecipeId !== null;
-  // Reemplazo del operador ?? por un ternario clásico de clase
-  const recipeId = editingRecipeId !== null ? editingRecipeId : Date.now();
-  
-  const recipeData = {
-    id: recipeId,
-    title: document.querySelector("#recipe-title-input").value.trim(),
-    time: Number(document.querySelector("#recipe-time-input").value),
-    servings: Number(document.querySelector("#recipe-servings-input").value),
-    description: document.querySelector("#recipe-description-input").value.trim(),
-    ingredients: ingredientsList,
-    steps: document.querySelector("#recipe-steps-input").value.trim()
-  };
-  
-  if (editingRecipeId !== null) {
-    personalRecipes = personalRecipes.map((recipe) => recipe.id === editingRecipeId ? recipeData : recipe);
-  } else {
-    personalRecipes.unshift(recipeData);
-  }
-  
-  savePersonalRecipes();
-  recipeDialog.close();
-  resetRecipeForm();
-  recipeDetail.hidden = true;
-  renderPersonalRecipes();
-  announce(wasEditing ? "Tu receta se actualizó" : "¡Tu receta se guardó en Mis recetas! ♡");
-});
-
-function closeRecipeDialog() {
-  recipeDialog.close();
-  resetRecipeForm();
-}
-
-document.querySelector("#close-recipe-dialog").addEventListener("click", closeRecipeDialog);
-document.querySelector("#cancel-recipe-dialog").addEventListener("click", closeRecipeDialog);
-
-renderPersonalRecipes();
-
-// GESTIÓN DE ETIQUETAS
-let customTags = [
-  { id: 1, name: "Rápidas" },
-  { id: 2, name: "Vegetariana" },
-  { id: 3, name: "Desayunos" }
-];
-
-const tagsGrid = document.querySelector("#tags-grid");
-const tagForm = document.querySelector("#tag-form");
-
-function renderTags() {
-  if (!tagsGrid) return;
-  if (!customTags.length) {
-    tagsGrid.innerHTML = '<p class="inventory-empty">No hay etiquetas creadas.</p>';
-    return;
-  }
-  tagsGrid.innerHTML = customTags.map(tag => `
-    <article class="ingredient-card" style="flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 16px;">
-      <h3 style="font-size: 16px; margin: 0;">#${tag.name}</h3>
-      <button type="button" class="delete-tag" data-id="${tag.id}" style="border:0; background:transparent; color:#a3475a; font-weight:bold; cursor:pointer;">×</button>
-    </article>
-  `).join("");
-}
-
-if (tagForm) {
-  tagForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const inputName = document.querySelector("#tag-name-input");
-    const name = inputName.value.trim();
-    if (!name) return;
-
-    customTags.push({ id: Date.now(), name });
-    inputName.value = "";
-    renderTags();
-    announce("Etiqueta creada exitosamente");
-  });
-
-  tagsGrid.addEventListener("click", (e) => {
-    if (e.target.classList.contains("delete-tag")) {
-      const id = Number(e.target.dataset.id);
-      customTags = customTags.filter(t => t.id !== id);
-      renderTags();
-      announce("Etiqueta eliminada");
-    }
-  });
-
-  renderTags();
-}
+$('#profile-dialog').addEventListener('close',()=>{$('#recovery-result').textContent='';$('#password-form').reset();});
