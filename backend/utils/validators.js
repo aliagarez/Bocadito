@@ -1,4 +1,4 @@
-// Validaciones manuales que se ejecutan ANTES de escribir en la base de datos.
+
 const mongoose = require('mongoose');
 const HttpError = require('./HttpError');
 
@@ -17,7 +17,7 @@ function isPositiveNumber(value) {
     return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
-// Convierte "id1,id2" (o un arreglo) en una lista de ObjectId válidos; lanza 400 si alguno no lo es
+
 function parseIdList(value, fieldName) {
     if (value === undefined || value === null || value === '') return [];
     const list = Array.isArray(value) ? value : String(value).split(',');
@@ -34,17 +34,13 @@ function escapeRegex(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Valida el cuerpo de una receta.
- * partial = true para PUT (sólo se validan los campos que vienen).
- * Devuelve un objeto limpio sólo con los campos permitidos.
- */
+
 function validateRecipeBody(body, { partial = false } = {}) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
         throw new HttpError(400, 'El cuerpo de la petición debe ser un objeto JSON.');
     }
 
-    // Los nombres del documento REST se aceptan junto con los del modelo original.
+   
     body = { ...body };
     if (body.descripcion === undefined) body.descripcion = body['descripción'];
     if (body.tiempo_preparacion === undefined) body.tiempo_preparacion = body.tiempo;

@@ -1,5 +1,4 @@
-// Cifrado de contraseñas con scrypt (módulo crypto nativo de Node, sin dependencias extra).
-// Se guarda como "salt:hash" en hexadecimal.
+
 const crypto = require('crypto');
 const { promisify } = require('util');
 
