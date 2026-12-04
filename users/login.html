@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Iniciar sesión · bocadito.</title>
+	<link rel="stylesheet" href="styles_login.css">
+</head>
+<body>
+	<header class="site-header auth-header">
+		<a class="brand" href="../index.html" aria-label="bocadito, inicio">
+			<span>bocadito.</span>
+		</a>
+		<nav class="main-nav" aria-label="Navegación principal">
+			<a href="../index.html">Recetario</a>
+			<a href="../user_profile.html">Mi perfil</a>
+		</nav>
+		<a class="auth-nav-link" href="register.html">Crear cuenta</a>
+	</header>
+	<main class="page-shell">
+		<section class="welcome-panel" aria-labelledby="welcome-title">
+			<div class="welcome-copy">
+				<p class="eyebrow">MI PEQUEÑA COCINA</p>
+				<h1 id="welcome-title">Vuelve a lo rico.</h1>
+				<p>Guarda tus recetas favoritas, organiza tu alacena y cocina algo que se sienta como casa.</p>
+			</div>
+		</section>
+
+		<section class="login-panel" aria-labelledby="login-title">
+			<div class="login-card">
+				<p class="eyebrow">Qué gusto verte</p>
+				<h2 id="login-title">Inicia sesión</h2>
+				<p class="intro">Entra a tu pequeña cocina y sigue donde lo dejaste.</p>
+
+				<form id="login-form">
+					<div class="field">
+						<label for="email">Correo electrónico</label>
+						<input id="email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required>
+					</div>
+
+					<div class="field">
+						<label for="password">Contraseña</label>
+						<div class="password-wrap">
+							<input id="password" name="password" type="password" autocomplete="current-password" placeholder="Escribe tu contraseña" required minlength="6">
+							<button class="toggle-password" type="button" aria-controls="password" aria-label="Mostrar contraseña">Mostrar</button>
+						</div>
+					</div>
+
+					<div class="form-row">
+						<label class="remember" for="remember">
+							<input id="remember" name="remember" type="checkbox">
+							<span>Recordarme</span>
+						</label>
+						<a href="#forgot-password">¿Olvidaste tu contraseña?</a>
+					</div>
+
+					<button class="submit-button" type="submit">Entrar a mi cocina</button>
+					<p class="status" id="form-status" role="status" aria-live="polite"></p>
+				</form>
+
+				<p class="signup">¿Todavía no tienes cuenta? <a href="register.html">Crea tu cuenta</a></p>
+			</div>
+		</section>
+	</main>
+
+	<p class="footer-note">Hecho para cocinar de verdad · Español</p>
+
+	<script src="script_login.js"></script>
+</body>
+</html>
