@@ -33,14 +33,17 @@ form.addEventListener('submit', async (event) => {
 
 		const data = await response.json().catch(() => ({}));
 		if (!response.ok) {
-			throw new Error(response.status === 401 ? 'Correo o contraseña incorrectos.' : (data.mensaje || 'No se pudo iniciar sesión.'));
+			throw new Error(response.status === 401 ? 'Correo o contraseña incorrectos.' : (data.message || 'No se pudo iniciar sesión.'));
 		}
 
 		const token = data.token || data.jwt || data.access_token;
 		if (token) {
-			localStorage.setItem('bocadito_token', token);
+			localStorage.removeItem('bocadito_token');
+            sessionStorage.removeItem('bocadito_token');
+            (form.remember.checked ? localStorage : sessionStorage).setItem('bocadito_token', token);
 		}
-		status.textContent = 'Sesión iniciada. Bienvenida a tu cocina.';
+		if (!token) throw new Error('El servidor no devolvió un token.');
+        window.location.href = '/index.html';
 	} catch (error) {
 		status.textContent = error.message || 'No se pudo conectar con el servidor.';
 	} finally {

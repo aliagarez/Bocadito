@@ -44,11 +44,12 @@ form.addEventListener('submit', async (event) => {
 
 		const data = await response.json().catch(() => ({}));
 		if (!response.ok) {
-			throw new Error(response.status === 400 ? 'Ese correo ya está registrado.' : (data.mensaje || 'No se pudo crear la cuenta.'));
+			throw new Error(data.message || 'No se pudo crear la cuenta.');
 		}
 
 		status.textContent = 'Cuenta creada. Ya puedes iniciar sesión.';
 		form.reset();
+        window.location.href = '/users/login.html';
 	} catch (error) {
 		status.textContent = error.message || 'No se pudo conectar con el servidor.';
 	} finally {
