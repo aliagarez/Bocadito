@@ -17,7 +17,7 @@ const userSchema = new mongoose.Schema(
             lowercase: true,
             match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'El correo no tiene un formato válido.']
         },
-
+        // Se guarda como "salt:hash" (ver utils/password.js). Nunca se devuelve en las consultas.
         password: {
             type: String,
             required: [true, 'La contraseña es obligatoria.'],
@@ -39,7 +39,7 @@ const userSchema = new mongoose.Schema(
     { timestamps: true, optimisticConcurrency: true }
 );
 
-
+// Al convertir a JSON nunca se expone la contraseña
 userSchema.set('toJSON', {
     transform: (doc, ret) => {
         delete ret.password;

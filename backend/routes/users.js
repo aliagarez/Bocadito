@@ -1,4 +1,4 @@
-
+// Módulo de Usuarios y Autenticación: /users/*
 const express = require('express');
 const crypto = require('crypto');
 const User = require('../models/User');
@@ -13,7 +13,7 @@ function publicUser(user) {
     return { id: String(user._id), nombre: user.nombre, correo: user.correo, rol: user.rol };
 }
 
-
+// POST /users/register
 router.post('/register', async (req, res) => {
     const { nombre, correo } = req.body || {};
     const password = req.body?.contraseña ?? req.body?.password;
@@ -39,7 +39,7 @@ router.post('/register', async (req, res) => {
     res.status(201).json({ status: 'success', message: 'Usuario registrado con éxito.', user: publicUser(user) });
 });
 
-
+// POST /users/login
 router.post('/login', async (req, res) => {
     const { correo } = req.body || {};
     const password = req.body?.contraseña ?? req.body?.password;
@@ -55,20 +55,20 @@ router.post('/login', async (req, res) => {
     res.json({ token: await signToken(user), user: publicUser(user) });
 });
 
-
+// POST /users/logout: revoca la sesión actual en MongoDB.
 router.post('/logout', auth, async (req, res) => {
     await User.updateOne({ _id: req.user.id }, { $pull: { sesiones: { id: req.user.session } } });
     res.json({ status: 'success', message: 'Sesión cerrada.' });
 });
 
-
+// GET /users/profile
 router.get('/profile', auth, async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) throw new HttpError(401, 'El usuario del token ya no existe.');
     res.json(publicUser(user));
 });
 
-
+// PUT /users/profile
 router.put('/profile', auth, async (req, res) => {
     const { nombre, correo } = req.body || {};
     if (!isNonEmptyString(nombre) || nombre.trim().length < 2 || nombre.trim().length > 60) {
@@ -90,7 +90,7 @@ router.put('/profile', auth, async (req, res) => {
     res.json({ status: 'success', message: 'Perfil actualizado.', user: publicUser(user) });
 });
 
-
+// PUT /users/password
 router.put('/password', auth, async (req, res) => {
     const currentPassword = req.body?.password_actual ?? req.body?.currentPassword;
     const newPassword = req.body?.password_nueva ?? req.body?.newPassword;
@@ -112,7 +112,7 @@ router.put('/password', auth, async (req, res) => {
     res.json({ status: 'success', message: 'Contraseña actualizada.' });
 });
 
-
+// Recuperación sin correo: el usuario genera un código de un solo uso desde su perfil.
 router.post('/recovery-code', auth, async (req, res) => {
     const code = crypto.randomBytes(24).toString('hex');
     await User.updateOne({ _id: req.user.id }, { recuperacion: crypto.createHash('sha256').update(code).digest('hex') });
